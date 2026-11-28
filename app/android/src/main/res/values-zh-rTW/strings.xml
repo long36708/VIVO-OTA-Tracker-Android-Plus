@@ -93,6 +93,14 @@
     <!-- Payload Dumper -->
     <string name="payload_dumper">查看分區列表</string>
     <string name="payload_view_metadata">檢視 metadata</string>
+    <string name="payload_kernel_probe">內核探測</string>
+    <string name="kernel_probe_running">探測中…</string>
+    <string name="kernel_probe_no_banner">在 boot/init_boot/vendor_boot 中找不到內核版本字串</string>
+    <string name="kernel_probe_partition">探測分區</string>
+    <string name="kernel_probe_banner">內核版本</string>
+    <string name="kernel_probe_vermagic">vermagic</string>
+    <string name="kernel_probe_traffic">本次下載</string>
+    <string name="kernel_probe_meta">中繼資料</string>
     <string name="zip_metadata_not_found">套件內找不到 META-INF/com/android/metadata</string>
     <string name="payload_loading">正在載入分區列表…</string>
     <string name="parse">解析</string>

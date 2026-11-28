@@ -360,6 +360,30 @@ fun PayloadDumperScreen(
                                         color = Color.White
                                     )
                                 }
+                                // 内核探测：免下载提取 Linux version banner（命中即早停）
+                                Box(
+                                    modifier = Modifier
+                                        .padding(start = 8.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(MiuixTheme.colorScheme.primary)
+                                        .clickable(enabled = !uiState.isProbingKernel) {
+                                            viewModel.probeKernel(context)
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            if (uiState.isProbingKernel) {
+                                                R.string.kernel_probe_running
+                                            } else {
+                                                R.string.payload_kernel_probe
+                                            }
+                                        ),
+                                        fontSize = 13.sp,
+                                        color = Color.White
+                                    )
+                                }
                             }
                         }
                     }
@@ -399,6 +423,13 @@ fun PayloadDumperScreen(
             partitionInfo = partitionInfo,
             onDismiss = { viewModel.clearSelectedPartition() },
             onExtract = { viewModel.extractPartition(context, partitionInfo) }
+        )
+    }
+
+    uiState.kernelProbe?.let { result ->
+        KernelProbeDialog(
+            result = result,
+            onDismiss = { viewModel.dismissKernelProbe() }
         )
     }
 
@@ -596,6 +627,94 @@ private fun PartitionDetailDialog(
                         colors = ButtonDefaults.buttonColorsPrimary()
                     ) {
                         Text(stringResource(R.string.extract))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 内核探测结果弹窗：banner 等宽展示（权威答案）+ vermagic / 流量 / metadata 键值行。 */
+@Composable
+private fun KernelProbeDialog(result: KernelProbeResult, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.Bottom,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(20.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.payload_kernel_probe),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    HorizontalDivider()
+                    Spacer(modifier = Modifier.height(4.dp))
+                    InfoRow(stringResource(R.string.kernel_probe_partition), result.partitionName)
+                    if (result.vermagic.isNotEmpty()) {
+                        InfoRow(stringResource(R.string.kernel_probe_vermagic), result.vermagic.first())
+                    }
+                    InfoRow(
+                        stringResource(R.string.kernel_probe_traffic),
+                        formatFileSize(result.downloadBytes)
+                    )
+                    // banner 是权威答案：等宽 + 可选中复制（与 ZipPreviewScreen 同款样式）
+                    Text(
+                        text = stringResource(R.string.kernel_probe_banner),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    SelectionContainer {
+                        BasicText(
+                            text = result.banner,
+                            style = TextStyle(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.onSurface
+                            )
+                        )
+                    }
+                    result.metaLines.forEach { line ->
+                        val sep = line.indexOf('=')
+                        if (sep > 0) {
+                            InfoRow(line.substring(0, sep), line.substring(sep + 1))
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            val copyText = buildString {
+                                appendLine(result.banner)
+                                if (result.vermagic.isNotEmpty()) {
+                                    result.vermagic.forEach { appendLine(it) }
+                                }
+                                result.metaLines.forEach { appendLine(it) }
+                            }.trim()
+                            val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cb.setPrimaryClip(ClipData.newPlainText("kernelProbe", copyText))
+                            Toast.makeText(context, context.getString(R.string.copied), Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColorsPrimary()
+                    ) {
+                        Text(stringResource(R.string.zip_copy_all))
+                    }
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.btn_close))
                     }
                 }
             }
