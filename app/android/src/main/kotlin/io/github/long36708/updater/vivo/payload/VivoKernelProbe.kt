@@ -75,7 +75,9 @@ object VivoKernelProbe {
             val hayStr = String(hay, 0, hay.size, Charsets.ISO_8859_1)
             for (m in VERMAGIC.findAll(hayStr)) {
                 if (vermagic.size >= MAX_VERMAGIC) break
-                vermagic.add(m.value)
+                // 过滤跨块错位产生的乱码碎片：vermagic 恒为可打印 ASCII
+                val v = m.value
+                if (v.all { it in ' '..'~' }) vermagic.add(v)
             }
             tryFindBanner(hay)
             // 尾部重叠：保证 banner/vermagic 跨块时下一块仍能拼上
@@ -186,6 +188,11 @@ object VivoKernelProbe {
                 have += got
                 if (got < want) { eof = true; break } // EOF：文件尾短读
             }
+            decompressScan(acc.toByteArray(), scanner)
+        }
+        // ANDROID! 兜底只在读满（或 EOF）后跑一次：banner 深藏在二层解压流中段时，
+        // 逐 stage 触发会成倍浪费解压 CPU
+        if (!scanner.bannerComplete && have > 0) {
             scanAccumulated(acc.toByteArray(), scanner)
         }
         return have
@@ -195,15 +202,18 @@ object VivoKernelProbe {
     private fun scanAccumulated(buffer: ByteArray, scanner: BannerScanner) {
         val produced = decompressScan(buffer, scanner)
         if (!produced) return
-        // 兜底：解压输出是完整 boot.img（ANDROID! 头）时，按头字段切出内核片段再扫
+        // 兜底：解压输出是完整 boot.img（ANDROID! 头）时切出内核片段再扫。
+        // 起点用头部魔数扫描定位（MTK vendor 头 page_size 字段可为 0 且 kernel_size
+        // 是压缩后大小，标准头字段不可信）；找不到魔数回退 page_size / 4096。
         if (!scanner.bannerComplete && scanner.headLen >= 40 &&
             String(scanner.head, 0, 8, Charsets.US_ASCII) == ANDROID_MAGIC
         ) {
             val kernelSize = readLeInt(scanner.head, 8)
-            val pageSize = readLeInt(scanner.head, 36)
-            if (kernelSize > 0 && pageSize > 0 && pageSize < scanner.headLen) {
+            if (kernelSize > 0) {
+                val kst = findKernelStartInHead(scanner.head, scanner.headLen)
+                    ?: (readLeInt(scanner.head, 36).takeIf { it > 0 } ?: 4096)
                 val slice = decompressCollect(
-                    buffer, skip = pageSize.toLong(),
+                    buffer, skip = kst.toLong(),
                     maxCollect = minOf(kernelSize.toLong(), OP_INPUT_CAP)
                 )
                 if (slice.isNotEmpty()) decompressScan(slice, scanner)
@@ -211,17 +221,19 @@ object VivoKernelProbe {
         }
     }
 
-    /** 魔数嗅探分派解压并流式扫描；返回是否产出了字节。 */
+    /** 魔数嗅探分派解压并流式扫描；返回是否产出了字节。输出预算按层独立计算。 */
     private fun decompressScan(buffer: ByteArray, scanner: BannerScanner): Boolean {
         var produced = false
+        var layerBytes = 0L
         try {
             val input = wrapByMagic(buffer) ?: ByteArrayInputStream(buffer)
             input.use { stream ->
                 val out = ByteArray(SCAN_CHUNK)
-                while (scanner.produced < TOTAL_BUDGET) {
+                while (layerBytes < TOTAL_BUDGET) {
                     val n = stream.read(out)
                     if (n <= 0) break
                     scanner.scanChunk(out, n)
+                    layerBytes += n
                     produced = true
                 }
             }
@@ -268,6 +280,12 @@ object VivoKernelProbe {
             // zstd 多帧场景罕见（脚本支持），此处单帧即可覆盖 vivo 内核 blob
             return ZstdInputStreamNoFinalizer(ByteArrayInputStream(buffer))
         }
+        if (buffer[0] == 0x02.toByte() && buffer[1] == 0x21.toByte() &&
+            buffer[2] == 0x4C.toByte() && buffer[3] == 0x18.toByte()
+        ) {
+            // LZ4 legacy frame（0x184C2102 LE）：MTK vendor 包把内核二次压缩成这种格式
+            return Lz4LegacyInputStream(ByteArrayInputStream(buffer))
+        }
         if (buffer[0] == 0x1F.toByte() && buffer[1] == 0x8B.toByte()) {
             return GZIPInputStream(ByteArrayInputStream(buffer))
         }
@@ -281,6 +299,139 @@ object VivoKernelProbe {
             return BZip2CompressorInputStream(ByteArrayInputStream(buffer))
         }
         return null
+    }
+
+    /**
+     * 在 ANDROID! 头部区域扫描内核压缩流魔数，返回内核数据起点（找不到返回 null）。
+     * MTK vendor 头的 page_size 字段可能为 0 且 kernel_size 是压缩后大小，
+     * 标准头字段不可信，以魔数扫描为准（强魔数在前、gzip/bzip2 弱魔数殿后）。
+     */
+    private fun findKernelStartInHead(head: ByteArray, headLen: Int): Int? {
+        val window = minOf(headLen, 64 * 1024)
+        val magics = listOf(
+            byteArrayOf(0x28, 0xB5.toByte(), 0x2F, 0xFD.toByte()),          // zstd
+            byteArrayOf(0x02, 0x21, 0x4C, 0x18.toByte()),                    // lz4 legacy
+            byteArrayOf(0x04, 0x22, 0x4D, 0x18.toByte()),                    // lz4 frame
+            byteArrayOf(0xFD.toByte(), 0x37, 0x7A, 0x58, 0x5A, 0x00),        // xz
+            byteArrayOf(0x1F, 0x8B.toByte(), 0x08),                          // gzip
+            byteArrayOf('B'.code.toByte(), 'Z'.code.toByte(), 'h'.code.toByte()) // bzip2
+        )
+        for (m in magics) {
+            var i = 0
+            while (i + m.size <= window) {
+                var matched = true
+                for (j in m.indices) {
+                    if (head[i + j] != m[j]) { matched = false; break }
+                }
+                if (matched) return i
+                i++
+            }
+        }
+        return null
+    }
+
+    /**
+     * LZ4 raw block 解码（token → 字面量 → 2 字节偏移 → 匹配拷贝）。
+     * legacy 帧每块原始上限 8MB，调用方保证 dst 容量足够；损坏返回 -1。
+     */
+    private fun lz4DecompressBlock(src: ByteArray, dst: ByteArray): Int {
+        var s = 0
+        var d = 0
+        while (s < src.size) {
+            val token = src[s++].toInt() and 0xFF
+            var litLen = token shr 4
+            if (litLen == 15) {
+                while (true) {
+                    if (s >= src.size) return -1
+                    val b = src[s++].toInt() and 0xFF
+                    litLen += b
+                    if (b != 255) break
+                }
+            }
+            if (s + litLen > src.size || d + litLen > dst.size) return -1
+            System.arraycopy(src, s, dst, d, litLen)
+            s += litLen
+            d += litLen
+            if (s >= src.size) break
+            if (s + 2 > src.size) return -1
+            val offset = (src[s++].toInt() and 0xFF) or ((src[s++].toInt() and 0xFF) shl 8)
+            if (offset == 0 || offset > d) return -1
+            var matchLen = token and 15
+            if (matchLen == 15) {
+                while (true) {
+                    if (s >= src.size) return -1
+                    val b = src[s++].toInt() and 0xFF
+                    matchLen += b
+                    if (b != 255) break
+                }
+            }
+            matchLen += 4
+            if (d + matchLen > dst.size) return -1
+            var mPos = d - offset
+            for (k in 0 until matchLen) dst[d++] = dst[mPos++]
+        }
+        return d
+    }
+
+    /** 输入流严格读满 [out]，EOF 返回 false。 */
+    private fun readFully(stream: InputStream, out: ByteArray): Boolean {
+        var got = 0
+        while (got < out.size) {
+            val n = stream.read(out, got, out.size - got)
+            if (n <= 0) return false
+            got += n
+        }
+        return true
+    }
+
+    /**
+     * LZ4 legacy frame（0x184C2102）解压流：magic 之后逐块 u32 LE 压缩长度，
+     * 每块原始上限 8MB 的 raw block。帧结束（csz=0/EOF/损坏块）即视为流尾。
+     */
+    private class Lz4LegacyInputStream(src: InputStream) : InputStream() {
+        private val src = src
+        private val header = ByteArray(4)
+        private val block = ByteArray(8 shl 20)
+        private val out = ByteArray(8 shl 20)
+        private var outLen = 0
+        private var outPos = 0
+        private var started = false
+        private var eof = false
+
+        private fun fillBlock(): Boolean {
+            if (eof) return false
+            if (!started) {
+                started = true
+                if (!readFully(src, header)) { eof = true; return false }
+                val magic = (header[0].toInt() and 0xFF) or ((header[1].toInt() and 0xFF) shl 8) or
+                    ((header[2].toInt() and 0xFF) shl 16) or ((header[3].toInt() and 0xFF) shl 24)
+                if (magic != 0x184C2102) { eof = true; return false }
+            }
+            if (!readFully(src, header)) { eof = true; return false }
+            val csz = (header[0].toInt() and 0xFF) or ((header[1].toInt() and 0xFF) shl 8) or
+                ((header[2].toInt() and 0xFF) shl 16) or ((header[3].toInt() and 0xFF) shl 24)
+            if (csz == 0 || csz > block.size) { eof = true; return false }
+            val chunk = if (csz == block.size) block else ByteArray(csz)
+            if (!readFully(src, chunk)) { eof = true; return false }
+            val produced = lz4DecompressBlock(chunk, out)
+            if (produced <= 0) { eof = true; return false }
+            outLen = produced
+            outPos = 0
+            return true
+        }
+
+        override fun read(): Int {
+            if (outPos >= outLen && !fillBlock()) return -1
+            return out[outPos++].toInt() and 0xFF
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (outPos >= outLen && !fillBlock()) return -1
+            val n = minOf(len, outLen - outPos)
+            System.arraycopy(out, outPos, b, off, n)
+            outPos += n
+            return n
+        }
     }
 
     private fun readLeInt(data: ByteArray, offset: Int): Int =
