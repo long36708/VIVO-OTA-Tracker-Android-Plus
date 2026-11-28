@@ -93,6 +93,14 @@
     <!-- Payload Dumper -->
     <string name="payload_dumper">Lihat daftar partisi</string>
     <string name="payload_view_metadata">Lihat metadata</string>
+    <string name="payload_kernel_probe">Deteksi kernel</string>
+    <string name="kernel_probe_running">Mendeteksi…</string>
+    <string name="kernel_probe_no_banner">String versi kernel tidak ditemukan dalam boot/init_boot/vendor_boot</string>
+    <string name="kernel_probe_partition">Partisi yang diperiksa</string>
+    <string name="kernel_probe_banner">Versi kernel</string>
+    <string name="kernel_probe_vermagic">vermagic</string>
+    <string name="kernel_probe_traffic">Terunduh</string>
+    <string name="kernel_probe_meta">Metadata</string>
     <string name="zip_metadata_not_found">META-INF/com/android/metadata tidak ditemukan dalam paket</string>
     <string name="payload_loading">Memuat daftar partisi…</string>
     <string name="parse">Uraikan</string>

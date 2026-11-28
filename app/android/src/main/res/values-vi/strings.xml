@@ -93,6 +93,14 @@
     <!-- Payload Dumper -->
     <string name="payload_dumper">Xem danh sách phân vùng</string>
     <string name="payload_view_metadata">Xem metadata</string>
+    <string name="payload_kernel_probe">Dò tìm kernel</string>
+    <string name="kernel_probe_running">Đang dò…</string>
+    <string name="kernel_probe_no_banner">Không tìm thấy chuỗi phiên bản kernel trong boot/init_boot/vendor_boot</string>
+    <string name="kernel_probe_partition">Phân vùng đã dò</string>
+    <string name="kernel_probe_banner">Phiên bản kernel</string>
+    <string name="kernel_probe_vermagic">vermagic</string>
+    <string name="kernel_probe_traffic">Đã tải</string>
+    <string name="kernel_probe_meta">Siêu dữ liệu</string>
     <string name="zip_metadata_not_found">Không tìm thấy META-INF/com/android/metadata trong gói</string>
     <string name="payload_loading">Đang tải danh sách phân vùng…</string>
     <string name="parse">Phân tích</string>

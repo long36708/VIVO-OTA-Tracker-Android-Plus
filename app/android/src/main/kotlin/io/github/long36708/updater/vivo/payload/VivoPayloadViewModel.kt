@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -750,6 +751,48 @@ class VivoPayloadViewModel : ViewModel() {
                 }
             }
         }
+    }
+
+    /**
+     * 内核探测（VivoKernelProbe）：boot → init_boot → vendor_boot 顺序扫描
+     * 「Linux version」banner，命中即早停。成功弹 KernelProbeDialog，
+     * 无 banner / 失败走 zipMessage Toast；预算与流量上限由引擎内部控制。
+     */
+    fun probeKernel(context: Context) {
+        val payload = currentPayload ?: return
+        _uiState.update { it.copy(isProbingKernel = true) }
+        viewModelScope.launch {
+            zipMutex.withLock {
+                try {
+                    // metadata 键值行（central directory 已缓存，仅几 KB）
+                    val metaText = runCatching { readMetadataText() }.getOrNull().orEmpty()
+                    val result = VivoKernelProbe.probe(payload)
+                        ?.copy(metaLines = VivoKernelProbe.extractMetaLines(metaText))
+                    if (result == null) {
+                        _zipMessage.emit(context.getString(R.string.kernel_probe_no_banner))
+                    } else {
+                        _uiState.update { it.copy(kernelProbe = result) }
+                    }
+                } catch (e: Exception) {
+                    _zipMessage.emit(context.getString(mapZipErrorRes(e.message)))
+                } finally {
+                    _uiState.update { it.copy(isProbingKernel = false) }
+                }
+            }
+        }
+    }
+
+    /** 读取 META-INF/com/android/metadata 文本（≤64KB），供探测结果展示键值行。 */
+    private suspend fun readMetadataText(): String {
+        val source = acquireRootSource()
+        val entry = VivoZipBrowser.listZipEntries(source)
+            .firstOrNull { it.name == METADATA_ENTRY_NAME } ?: return ""
+        val data = VivoZipBrowser.readEntryBytes(source, entry, 64 * 1024)
+        return VivoZipBrowser.decodeText(data.bytes).first
+    }
+
+    fun dismissKernelProbe() {
+        _uiState.update { it.copy(kernelProbe = null) }
     }
 
     /** ADR-001 D3/D12：≤10MB 才可下载，落盘后校验 CRC32 佐证流式 Range 拼接未错位。 */

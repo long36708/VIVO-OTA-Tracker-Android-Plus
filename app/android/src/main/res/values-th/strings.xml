@@ -93,6 +93,14 @@
     <!-- Payload Dumper -->
     <string name="payload_dumper">ดูรายการพาร์ติชัน</string>
     <string name="payload_view_metadata">ดู metadata</string>
+    <string name="payload_kernel_probe">ตรวจจับเคอร์เนล</string>
+    <string name="kernel_probe_running">กำลังตรวจสอบ…</string>
+    <string name="kernel_probe_no_banner">ไม่พบข้อความเวอร์ชันเคอร์เนลใน boot/init_boot/vendor_boot</string>
+    <string name="kernel_probe_partition">พาร์ติชันที่ตรวจสอบ</string>
+    <string name="kernel_probe_banner">เวอร์ชันเคอร์เนล</string>
+    <string name="kernel_probe_vermagic">vermagic</string>
+    <string name="kernel_probe_traffic">ดาวน์โหลดแล้ว</string>
+    <string name="kernel_probe_meta">ข้อมูลเมตา</string>
     <string name="zip_metadata_not_found">ไม่พบ META-INF/com/android/metadata ในแพ็กเกจ</string>
     <string name="payload_loading">กำลังโหลดรายการพาร์ติชัน…</string>
     <string name="parse">แยกวิเคราะห์</string>

@@ -93,6 +93,14 @@
     <!-- Payload Dumper -->
     <string name="payload_dumper">पार्टिशन सूची देखें</string>
     <string name="payload_view_metadata">metadata देखें</string>
+    <string name="payload_kernel_probe">कर्नेल जाँच</string>
+    <string name="kernel_probe_running">जाँच हो रही है…</string>
+    <string name="kernel_probe_no_banner">boot/init_boot/vendor_boot में कर्नेल संस्करण स्ट्रिंग नहीं मिली</string>
+    <string name="kernel_probe_partition">जाँचा गया पार्टीशन</string>
+    <string name="kernel_probe_banner">कर्नेल संस्करण</string>
+    <string name="kernel_probe_vermagic">vermagic</string>
+    <string name="kernel_probe_traffic">डाउनलोड किया</string>
+    <string name="kernel_probe_meta">मेटाडेटा</string>
     <string name="zip_metadata_not_found">पैकेज में META-INF/com/android/metadata नहीं मिला</string>
     <string name="payload_loading">पार्टिशन सूची लोड हो रहा है…</string>
     <string name="parse">पार्स करें</string>

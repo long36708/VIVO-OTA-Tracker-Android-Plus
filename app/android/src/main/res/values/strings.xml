@@ -137,6 +137,14 @@
     <!-- Payload Dumper -->
     <string name="payload_dumper">View partition list</string>
     <string name="payload_view_metadata">View metadata</string>
+    <string name="payload_kernel_probe">Kernel probe</string>
+    <string name="kernel_probe_running">Probing…</string>
+    <string name="kernel_probe_no_banner">Kernel banner not found in boot/init_boot/vendor_boot</string>
+    <string name="kernel_probe_partition">Probed partition</string>
+    <string name="kernel_probe_banner">Kernel version</string>
+    <string name="kernel_probe_vermagic">vermagic</string>
+    <string name="kernel_probe_traffic">Downloaded</string>
+    <string name="kernel_probe_meta">Metadata</string>
     <string name="zip_metadata_not_found">META-INF/com/android/metadata not found in this package</string>
     <string name="payload_loading">Loading partition list…</string>
     <string name="parse">Parse</string>

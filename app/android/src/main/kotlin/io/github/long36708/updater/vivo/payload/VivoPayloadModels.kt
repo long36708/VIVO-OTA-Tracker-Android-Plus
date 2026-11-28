@@ -60,7 +60,10 @@ data class PayloadDumperUiState(
     val error: String? = null,
     val selectedPartition: PartitionInfo? = null,
     /** 本次解析实际从网络读取的字节数（ADR-004 D9），0 表示未统计。 */
-    val readTrafficBytes: Long = 0
+    val readTrafficBytes: Long = 0,
+    // 内核探测（VivoKernelProbe）：result 仅在找到 banner 时非空
+    val isProbingKernel: Boolean = false,
+    val kernelProbe: KernelProbeResult? = null
 )
 
 sealed class PayloadToast {
