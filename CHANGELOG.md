@@ -3,7 +3,7 @@
 本项目遵循语义化版本（见 `docs/VERSIONING.md`），推送 `v*` 标签时由
 GitHub Actions 自动构建并发布 Release，本文件记录各版本的功能变化。
 
-## [未发布]
+## [1.10.0] - 2026-11-28
 
 ### 新增
 - **内核探测**：分区列表页新增「内核探测」按钮，免下载提取 OTA 包内核版本——
@@ -11,13 +11,13 @@ GitHub Actions 自动构建并发布 Release，本文件记录各版本的功能
   `Linux version` banner，命中即早停（实测全量包仅需数 MB 流量），弹窗展示
   banner、vermagic、metadata 键值行，支持一键复制。移植自 remote-ota-kernel-probe
   技能的 `ota_probe.py`；压缩预算上限 32MB 封死 runaway 风险。
+- **粘贴参数查询**：非 root 设备可粘贴真实设备参数（机型代号 / 硬件版本 / 软件版本等）
+  查询 OTA 更新。
 - **一键查看 metadata**：分区列表页「包内文件」卡片下新增「查看 metadata」按钮，
   直接定位并预览 `META-INF/com/android/metadata`（机型 / 版本 / 安全补丁等键值信息），
   支持复制全部与下载，不再需要逐层进入 META-INF 目录；包内无该文件时 Toast 提示。
   压缩条目由 `readEntryBytes` 的 inflateRaw 通路直接解压读取
   （`docs/REMOTE_ZIP_STREAM_PARSING.md` §2.8 旁路设计的落地）。
-- **粘贴参数查询**：非 root 设备可粘贴真实设备参数（机型代号 / 硬件版本 / 软件版本等）
-  查询 OTA 更新。
 
 ### 修复
 - **16 KB 页对齐合规**（[issue #2](https://github.com/long36708/VIVO-OTA-Tracker-Android-Plus/issues/2)）：
