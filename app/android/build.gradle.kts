@@ -78,7 +78,9 @@ android {
     dependenciesInfo.includeInApk = false
     packaging {
         jniLibs {
-            useLegacyPackaging = true
+            // 16KB 页对齐要求（issue #2）：.so 必须未压缩（STORED）且 zip 内 16KB 对齐，
+            // legacy packaging（DEFLATE）会让系统兼容性检查报「未知错误」
+            useLegacyPackaging = false
             excludes += "lib/*/libandroidx.graphics.path.so"
         }
     }

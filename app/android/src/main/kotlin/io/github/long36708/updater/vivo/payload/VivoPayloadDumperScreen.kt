@@ -662,14 +662,11 @@ private fun KernelProbeDialog(result: KernelProbeResult, onDismiss: () -> Unit) 
                     HorizontalDivider()
                     Spacer(modifier = Modifier.height(4.dp))
                     InfoRow(stringResource(R.string.kernel_probe_partition), result.partitionName)
-                    if (result.vermagic.isNotEmpty()) {
-                        InfoRow(stringResource(R.string.kernel_probe_vermagic), result.vermagic.first())
-                    }
                     InfoRow(
                         stringResource(R.string.kernel_probe_traffic),
                         formatFileSize(result.downloadBytes)
                     )
-                    // banner 是权威答案：等宽 + 可选中复制（与 ZipPreviewScreen 同款样式）
+                    // banner 是权威答案：等宽 + 可选中复制 + 自动换行（长串如 clang 工具链说明）
                     Text(
                         text = stringResource(R.string.kernel_probe_banner),
                         fontSize = 14.sp,
@@ -680,15 +677,62 @@ private fun KernelProbeDialog(result: KernelProbeResult, onDismiss: () -> Unit) 
                             text = result.banner,
                             style = TextStyle(
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
+                                lineHeight = 16.sp,
                                 color = MiuixTheme.colorScheme.onSurface
-                            )
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MiuixTheme.colorScheme.surfaceContainer)
+                                .padding(10.dp)
                         )
                     }
-                    result.metaLines.forEach { line ->
-                        val sep = line.indexOf('=')
-                        if (sep > 0) {
-                            InfoRow(line.substring(0, sep), line.substring(sep + 1))
+                    if (result.vermagic.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.kernel_probe_vermagic),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        SelectionContainer {
+                            BasicText(
+                                text = result.vermagic.joinToString("\n"),
+                                style = TextStyle(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    lineHeight = 16.sp,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MiuixTheme.colorScheme.surfaceContainer)
+                                    .padding(10.dp)
+                            )
+                        }
+                    }
+                    if (result.metaLines.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.kernel_probe_meta),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        // post-build 等键值很长，InfoRow 的 SpaceBetween 会被挤爆，改整块等宽展示
+                        SelectionContainer {
+                            BasicText(
+                                text = result.metaLines.joinToString("\n"),
+                                style = TextStyle(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    lineHeight = 16.sp,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MiuixTheme.colorScheme.surfaceContainer)
+                                    .padding(10.dp)
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
