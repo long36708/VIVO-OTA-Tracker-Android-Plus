@@ -20,6 +20,12 @@ GitHub Actions 自动构建并发布 Release，本文件记录各版本的功能
   查询 OTA 更新。
 
 ### 修复
+- **16 KB 页对齐合规**（[issue #2](https://github.com/long36708/VIVO-OTA-Tracker-Android-Plus/issues/2)）：
+  `libvivoseckey.so` 的 ELF LOAD3 段以文件内平移补丁满足 16 KB 同余（免重编译）；
+  `useLegacyPackaging` 改为 false——.so 改为未压缩（STORED）+ 16 KB zip 对齐打包。
+  16 KB 页设备（Android 16）不再弹「Android 应用兼容性」警告。
+- **内核探测弹窗长文本排版**：banner / vermagic / 元数据改为等宽自动换行色块，
+  长 URL 与长键值不再溢出。
 - **内核探测支持 MTK 二次压缩内核**：部分天玑机型的 boot.img 内核被 LZ4（legacy frame）
   二次压缩且 vendor 头 page_size 字段为 0，导致探测提示「未找到内核版本串」。
   现以内核压缩魔数扫描定位切片起点，并新增手写 LZ4 legacy 解压（零依赖）；
