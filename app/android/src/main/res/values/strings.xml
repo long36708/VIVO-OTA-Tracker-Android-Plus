@@ -42,7 +42,7 @@
     <string name="label_package_type">Package type</string>
     <string name="pkg_full">Full package</string>
     <string name="pkg_incremental">Incremental</string>
-    <string name="pkg_locked_incremental">Early Access, Public Beta and Closed Beta channels only support incremental packages</string>
+    <string name="pkg_locked_incremental">Early Access/Public Beta/Closed Beta only support full packages when the identity params (emmcid + IMEI + TEE fingerprint) are filled in below; otherwise only incremental works</string>
 
     <!-- Query channel -->
     <string name="label_query_channel">Update channel</string>
@@ -50,6 +50,19 @@
     <string name="channel_trial">Early Access</string>
     <string name="channel_beta">Public Beta</string>
     <string name="channel_alpha">Closed Beta</string>
+
+    <!-- Early Access / trial identity params -->
+    <string name="trial_params_title">Early Access identity params (manual)</string>
+    <string name="trial_params_hint">The 7 fields below are required by the server and must be correct; leave blank to derive from device info. For a FULL package, paste a captured TEE hwFingerprint JSON - its app_info is auto-extracted into emmcid/IMEI (to stay consistent with the fingerprint), or fill them manually as a fallback.</string>
+    <string name="trial_field_model">model (e.g. PD2419)</string>
+    <string name="trial_field_hw_ver">hwVer (e.g. PD2419MA)</string>
+    <string name="trial_field_sw_ver">swVer (full, e.g. 17.2.14.4.W10.V000L1)</string>
+    <string name="trial_field_cy">cy (e.g. CN-ZH)</string>
+    <string name="trial_field_cu">cu (e.g. N)</string>
+    <string name="trial_field_vgc_cu">vgcCu (e.g. V000)</string>
+    <string name="trial_field_vgc_sw_ver">vgcSwVer (e.g. 17.2.1)</string>
+    <string name="trial_field_emmcid">emmcid (full package only)</string>
+    <string name="trial_field_fingerprint">hwFingerprint JSON (full package only)</string>
 
     <!-- Query domain -->
     <string name="label_query_domain">Query domain</string>

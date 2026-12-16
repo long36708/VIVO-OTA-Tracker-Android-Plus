@@ -114,7 +114,8 @@ class VivoOtaClient(private val context: Context) {
         sn: String = "A0000000000000A",
         imei: String = "",
         channel: QueryChannel = QueryChannel.NORMAL,
-        domain: Domain = Domain.CN
+        domain: Domain = Domain.CN,
+        trial: TrialIdentity? = null
     ): VivoOtaResult {
         val hwVer = codename + "MA"
         val fullSwVersion = if (swVersion.contains(".W")) "$swVersion.V000L1" else swVersion
@@ -200,20 +201,67 @@ class VivoOtaClient(private val context: Context) {
             p["radiotype"] = "A"
         }
 
-        // 尝鲜/公测/内测通道：去掉正式版专属字段，改用 taste 字段集
+        // 尝鲜/公测/内测通道：改走 queryBetaOrTaste.do 的 taste 字段集。
+        // 该接口只校验 7 个身份字段（model/hwVer/swVer/cy/cu/vgcCu/vgcSwVer），其余按
+        // isFull 分两套最小集：增量=7 字段 + isFull=0；全量=7 字段 + emmcid + imei
+        // （与指纹 app_info 一致）+ 全套 12 TASTE 字段 + TEE 指纹 + isFull=1，缺一返回空。
         val isTaste = channel != QueryChannel.NORMAL
         if (isTaste) {
             p.remove("isMan")
             p.remove("protocalversion")
             p.remove("checkTrige")
             p.remove("isstlifeover")
-            p["trigger"] = "verfy"
+            // trigger 必须是 first（旧实现的 verfy 会让服务端不按尝鲜包返回）
+            p["trigger"] = "first"
+            p["manual"] = 1
+            p["push"] = 0
+            p["action"] = "all"
             p["isSupportVgcTaste"] = 1
-            p["isSupportShowNote"] = 1
-            p["hwFingerprint"] = ""
+            if (isFull) {
+                // 全量专属 TASTE 字段（实测整套必带，单个加回不够）
+                p["logVersionNegotiation"] = "5360"
+                p["ram"] = "16"
+                p["rom"] = "512"
+                p["romVer"] = "OriginOS 7"
+                p["isSupportShowNote"] = 1
+                p["isCdma"] = 0
+            }
+
+            // 用户可编辑身份字段覆盖：留空则回退到按 codename 派生的默认口径。
+            if (trial != null) {
+                if (trial.model.isNotBlank()) p["model"] = trial.model
+                if (trial.hwVer.isNotBlank()) p["hwVer"] = trial.hwVer
+                if (trial.swVer.isNotBlank()) p["swVer"] = trial.swVer
+                if (trial.cy.isNotBlank()) p["cy"] = trial.cy
+                if (trial.cu.isNotBlank()) p["cu"] = trial.cu
+                if (trial.vgcCu.isNotBlank()) p["vgcCu"] = trial.vgcCu
+                // vgcSwVer 的旧默认值 1.1.1 是错的；尝鲜通道一律用 TrialIdentity 的 17.2.1
+                p["vgcSwVer"] = trial.vgcSwVer.ifBlank { "17.2.1" }
+                p["hwFingerprint"] = trial.hwFingerprint
+                if (isFull) {
+                    // 全量：emmcid/imei 必须与指纹 app_info 一致。优先从粘贴的指纹 JSON
+                    // 自动提取（PC 版同款做法），手输值作为指纹里没带这些字段时的兜底。
+                    val fpInfo = parseFingerprintAppInfo(trial.hwFingerprint)
+                    p["emmcid"] = fpInfo["emmcid"]?.takeIf { it.isNotBlank() }
+                        ?: trial.emmcid
+                    p["imei"] = fpInfo["imei"]?.takeIf { it.isNotBlank() }
+                        ?: trial.imei.ifBlank { effectiveImei }
+                    fpInfo["model"]?.takeIf { it.isNotBlank() }?.let { p["model"] = it }
+                    fpInfo["hwVer"]?.takeIf { it.isNotBlank() }?.let { p["hwVer"] = it }
+                    Log.d(TAG, "全量参数: emmcid=${p["emmcid"]}, imei=${p["imei"]}, " +
+                        "model=${p["model"]}, hwVer=${p["hwVer"]}（来源：指纹 app_info 优先）")
+                }
+            } else {
+                // 未传可编辑参数时也要把错误的默认值纠正为实测口径
+                p["vgcSwVer"] = "17.2.1"
+                p["hwFingerprint"] = ""
+            }
         }
 
-        val rawParams = joinParams(p)
+        // 尝鲜通道必须逐值 URL 编码（与 PC 验证脚本 quote_plus 一致）：全量要带 TEE
+        // 指纹 JSON，含 +/= 等字符，不编码会截断参数串导致服务端解析失败；
+        // 主 check 保持历史不编码行为不动。
+        val rawParams = if (isTaste) toWireParams(p.mapValues { it.value.toString() }) else joinParams(p)
         Log.d(TAG, "Request params (channel=${channel.value}): $rawParams")
 
         // 公测/内测先查询报名状态（beta/query 或 alpha/getAlphaState）
@@ -250,10 +298,21 @@ class VivoOtaClient(private val context: Context) {
         // 注意：retcode 是 JSON 数字字段，extractJsonStr（按引号切串）取不到，必须用数字正则；
         // 且只接受恰为 210 的无更新码，不能用 contains("210") 子串匹配整段响应。
         val rc = extractRetcode(updateResponse)
-        if (isFull && rc == 210) {
-            Log.i(TAG, "全量包无更新(retcode=210)，自动改增量包重试")
+        // 全量失败有两种表现，都回退到增量，但日志区分清楚，避免用户误以为"没有包"：
+        //   ① retcode=210 —— 新机型服务器只提供增量包；
+        //   ② 空 {"retcode":0} —— 尝鲜全量缺 emmcid/imei/全套 TASTE 字段或 TEE 指纹。
+        val fullFailure = if (isFull) {
+            when {
+                rc == 210 -> "全量包无更新(retcode=210)"
+                rc == 0 && isTaste && !updateResponse.contains("\"pkName\"") ->
+                    "尝鲜全量返回空响应（多半缺 emmcid/imei/全套 TASTE 字段或 TEE 指纹）"
+                else -> null
+            }
+        } else null
+        if (fullFailure != null) {
+            Log.i(TAG, "$fullFailure，自动改增量包重试")
             p["isFull"] = 0
-            val incParams = joinParams(p)
+            val incParams = if (isTaste) toWireParams(p.mapValues { it.value.toString() }) else joinParams(p)
             val incResp = if (isTaste) sendTasteRequest(incParams, domain) else sendFreshEncryptedRequest(incParams, domain)
             if (!incResp.startsWith("[Error]")) {
                 updateResponse = incResp
@@ -399,6 +458,26 @@ class VivoOtaClient(private val context: Context) {
 
     private fun joinParams(params: Map<String, Any>): String {
         return params.entries.joinToString("&") { "${it.key}=${it.value}" }
+    }
+
+    /**
+     * 从粘贴的 TEE hwFingerprint JSON 里提取 app_info（imei/emmcid/model/hwVer）。
+     * 全量包需要这三项与指纹严格一致，自动提取避免用户分框手输时填错/不一致导致空响应；
+     * PC 版 get_trial_153_min.py --full 也是直接从该 JSON 读取 app_info。
+     */
+    private fun parseFingerprintAppInfo(json: String): Map<String, String> {
+        if (json.isBlank()) return emptyMap()
+        return try {
+            val app = JSONObject(json).optJSONObject("app_info") ?: return emptyMap()
+            val out = mutableMapOf<String, String>()
+            for (key in listOf("imei", "emmcid", "model", "hwVer")) {
+                app.optString(key, "").takeIf { it.isNotBlank() }?.let { out[key] = it }
+            }
+            out
+        } catch (e: Exception) {
+            Log.w(TAG, "parse hwFingerprint app_info failed: ${e.message}")
+            emptyMap()
+        }
     }
 
     /** 生成 15 位 IMEI：优先使用系统属性 IMEI，长度不足 15 位则随机生成。 */
@@ -589,10 +668,12 @@ class VivoOtaClient(private val context: Context) {
         }
     }
 
-    // 尝鲜/公测/内测通道的尝鲜包查询（getTastePk），与 PC 版 sendTasteRequest 对应
+    // 尝鲜/公测/内测通道取包：queryBetaOrTaste.do（合并查询，data.type=2 才是 trial 尝鲜包）。
+    // 17.2.15.3 只从这里返回，主 check getVgcAndPatch.do 给不了它。
+    // 端点用双斜杠 //beta，与真机抓包/PC 验证脚本一致。
     private fun sendTasteRequest(plaintext: String, domain: Domain): String {
         val jvqParam = encryptToJvq(plaintext)
-        val response = httpPost(domain.url("/upgrade/trial/getTastePk"), "jvq_param=$jvqParam")
+        val response = httpPost(domain.url("//beta/queryBetaOrTaste.do"), "jvq_param=$jvqParam")
         return if (!response.startsWith("ACw") && !response.startsWith("ACo")) {
             "[Error] $response"
         } else {
@@ -754,5 +835,26 @@ class VivoOtaClient(private val context: Context) {
         return text
     }
 }
+
+/**
+ * 尝鲜查询的可编辑身份参数。
+ *
+ * `model`/`hwVer`/`swVer`/`cy`/`cu`/`vgcCu`/`vgcSwVer` 7 个字段是 queryBetaOrTaste.do
+ * 服务端必填且必须正确的值；留空时回退到由设备信息拼装的默认口径。
+ * `imei`/`emmcid`/`hwFingerprint` 只在全量模式（isFull=1）需要，且 imei/emmcid
+ * 必须与指纹 app_info 一致；增量模式不需要这三项。
+ */
+data class TrialIdentity(
+    val model: String = "",
+    val hwVer: String = "",
+    val swVer: String = "",
+    val cy: String = "CN-ZH",
+    val cu: String = "N",
+    val vgcCu: String = "V000",
+    val vgcSwVer: String = "17.2.1",
+    val imei: String = "",
+    val emmcid: String = "",
+    val hwFingerprint: String = ""
+)
 
 private typealias JSONObject = org.json.JSONObject
