@@ -3,7 +3,7 @@
 本项目遵循语义化版本（见 `docs/VERSIONING.md`），推送 `v*` 标签时由
 GitHub Actions 自动构建并发布 Release，本文件记录各版本的功能变化。
 
-## [未发布]
+## [1.11.0] - 2026-12-17
 
 ### 新增
 - **尝鲜通道真实取包**：尝鲜/公测/内测频道改走 `/beta/queryBetaOrTaste.do`
