@@ -481,6 +481,31 @@ class VivoOtaViewModel : ViewModel() {
         clearStaleQueryResult()
     }
 
+    /**
+     * 更新尝鲜身份参数中的单个字段。留空即回退到按设备信息派生的默认口径；
+     * 全量模式另需 emmcid/imei/emmcid 与 TEE 指纹（imei 复用主表单输入框）。
+     */
+    fun updateTrialField(field: String, value: String) {
+        _uiState.update {
+            val t = it.trialIdentity
+            it.copy(
+                trialIdentity = when (field) {
+                    "model" -> t.copy(model = value)
+                    "hwVer" -> t.copy(hwVer = value)
+                    "swVer" -> t.copy(swVer = value)
+                    "cy" -> t.copy(cy = value)
+                    "cu" -> t.copy(cu = value)
+                    "vgcCu" -> t.copy(vgcCu = value)
+                    "vgcSwVer" -> t.copy(vgcSwVer = value)
+                    "emmcid" -> t.copy(emmcid = value)
+                    "hwFingerprint" -> t.copy(hwFingerprint = value)
+                    else -> t
+                }
+            )
+        }
+        clearStaleQueryResult()
+    }
+
     fun updateQueryDomain(domain: String) {
         if (domain !in listOf("CN", "GLOBAL")) return
         _uiState.update { it.copy(queryDomain = domain) }
@@ -657,7 +682,8 @@ class VivoOtaViewModel : ViewModel() {
                     sn = state.sn,
                     imei = state.imei,
                     channel = VivoOtaClient.QueryChannel.valueOf(state.queryChannel),
-                    domain = VivoOtaClient.Domain.valueOf(state.queryDomain)
+                    domain = VivoOtaClient.Domain.valueOf(state.queryDomain),
+                    trial = state.trialIdentity
                 )
 
                 val hasUpdate = result.updateVersion.isNotEmpty() &&
@@ -739,7 +765,8 @@ class VivoOtaViewModel : ViewModel() {
                         sn = state.sn,
                         imei = state.imei,
                         channel = VivoOtaClient.QueryChannel.valueOf(state.queryChannel),
-                        domain = VivoOtaClient.Domain.valueOf(state.queryDomain)
+                        domain = VivoOtaClient.Domain.valueOf(state.queryDomain),
+                        trial = state.trialIdentity
                     )
 
                     val rawUpdate = result.updateVersion

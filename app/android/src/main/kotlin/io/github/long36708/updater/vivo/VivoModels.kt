@@ -109,6 +109,8 @@ data class VivoOtaUiState(
     // ===== 粘贴参数查询（vivo-hooker「复制明文参数」产物直接贴入查询）=====
     val pasteMode: Boolean = false,
     val pastedParams: String = "",
+    // ===== 尝鲜/公测/内测身份参数（queryBetaOrTaste.do 必填；全量另需 emmcid/指纹）=====
+    val trialIdentity: TrialIdentity = TrialIdentity(),
     val history: List<QueryHistoryEntry> = emptyList(),
     val historySelectionMode: Boolean = false,
     val selectedHistory: Set<Long> = emptySet(),
