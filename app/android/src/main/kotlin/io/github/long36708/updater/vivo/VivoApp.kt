@@ -870,13 +870,18 @@ private fun ChannelCard(state: VivoOtaUiState, viewModel: VivoOtaViewModel) {
 }
 
 /**
- * 尝鲜/公测/内测身份参数卡片：7 个必填字段可手输真实值覆盖默认拼装口径；
- * 全量包额外暴露 emmcid 与 TEE hwFingerprint（IMEI 复用主表单的 ImeiInputCard）。
- * 只有非 NORMAL 频道才显示；留空的字段在客户端回退到按设备信息派生的默认值。
+ * 尝鲜/公测/内测身份参数卡片：
+ * 顶部一键从剪贴板填入（vivo-hooker「复制明文参数」或 root 采集脚本输出），解析后填入
+ * 7 个必填字段 + emmcid/imei + TEE 指纹；高级微调区默认折叠，可手动修改。
+ * 只有非 NORMAL 频道才显示；留空字段在客户端回退到按设备信息派生的默认值。
  */
 @Composable
 private fun TrialParamsCard(state: VivoOtaUiState, viewModel: VivoOtaViewModel) {
     val t = state.trialIdentity
+    val filled = t.model.isNotBlank() && t.swVer.isNotBlank()
+    val fpSuffix = if (t.hwFingerprint.isNotBlank()) {
+        " · " + stringResource(R.string.trial_summary_fingerprint)
+    } else ""
     Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Column {
             Text(
@@ -885,87 +890,118 @@ private fun TrialParamsCard(state: VivoOtaUiState, viewModel: VivoOtaViewModel) 
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
             )
-            TextField(
-                insideMargin = DpSize(16.dp, 24.dp),
-                modifier = Modifier.fillMaxWidth(),
-                value = t.model,
-                onValueChange = { viewModel.updateTrialField("model", it) },
-                label = stringResource(R.string.trial_field_model),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
-            )
-            TextField(
-                insideMargin = DpSize(16.dp, 24.dp),
-                modifier = Modifier.fillMaxWidth(),
-                value = t.hwVer,
-                onValueChange = { viewModel.updateTrialField("hwVer", it) },
-                label = stringResource(R.string.trial_field_hw_ver),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
-            )
-            TextField(
-                insideMargin = DpSize(16.dp, 24.dp),
-                modifier = Modifier.fillMaxWidth(),
-                value = t.swVer,
-                onValueChange = { viewModel.updateTrialField("swVer", it) },
-                label = stringResource(R.string.trial_field_sw_ver),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
-            )
-            TextField(
-                insideMargin = DpSize(16.dp, 24.dp),
-                modifier = Modifier.fillMaxWidth(),
-                value = t.cy,
-                onValueChange = { viewModel.updateTrialField("cy", it) },
-                label = stringResource(R.string.trial_field_cy),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
-            )
-            TextField(
-                insideMargin = DpSize(16.dp, 24.dp),
-                modifier = Modifier.fillMaxWidth(),
-                value = t.cu,
-                onValueChange = { viewModel.updateTrialField("cu", it) },
-                label = stringResource(R.string.trial_field_cu),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
-            )
-            TextField(
-                insideMargin = DpSize(16.dp, 24.dp),
-                modifier = Modifier.fillMaxWidth(),
-                value = t.vgcCu,
-                onValueChange = { viewModel.updateTrialField("vgcCu", it) },
-                label = stringResource(R.string.trial_field_vgc_cu),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
-            )
-            TextField(
-                insideMargin = DpSize(16.dp, 24.dp),
-                modifier = Modifier.fillMaxWidth(),
-                value = t.vgcSwVer,
-                onValueChange = { viewModel.updateTrialField("vgcSwVer", it) },
-                label = stringResource(R.string.trial_field_vgc_sw_ver),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
-            )
-            // emmcid 与 TEE 指纹仅全量模式需要；增量模式这三项由客户端忽略
-            if (state.isFullPackage) {
-                TextField(
-                    insideMargin = DpSize(16.dp, 24.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    value = t.emmcid,
-                    onValueChange = { viewModel.updateTrialField("emmcid", it) },
-                    label = stringResource(R.string.trial_field_emmcid),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+            Button(
+                onClick = { viewModel.fillTrialFromClipboard() },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Text(stringResource(R.string.trial_fill_from_clipboard))
+            }
+            if (filled) {
+                Text(
+                    text = stringResource(
+                        R.string.trial_filled_summary,
+                        "${t.model} · ${t.swVer}$fpSuffix"
+                    ),
+                    fontSize = 11.sp,
+                    color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 2.dp)
                 )
-                TextField(
-                    insideMargin = DpSize(16.dp, 24.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
-                    value = t.hwFingerprint,
-                    onValueChange = { viewModel.updateTrialField("hwFingerprint", it) },
-                    label = stringResource(R.string.trial_field_fingerprint)
-                )
+            }
+            // 高级微调：默认折叠，填入成功后自动展开
+            Text(
+                text = stringResource(R.string.trial_advanced_toggle) +
+                    if (state.trialAdvancedExpanded) " \u25BE" else " \u25B8",
+                fontSize = 12.sp,
+                color = MiuixTheme.colorScheme.primary,
+                modifier = Modifier
+                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
+                    .clickable { viewModel.toggleTrialAdvanced() }
+            )
+            AnimatedVisibility(visible = state.trialAdvancedExpanded) {
+                Column {
+                    TextField(
+                        insideMargin = DpSize(16.dp, 24.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        value = t.model,
+                        onValueChange = { viewModel.updateTrialField("model", it) },
+                        label = stringResource(R.string.trial_field_model),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                    )
+                    TextField(
+                        insideMargin = DpSize(16.dp, 24.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        value = t.hwVer,
+                        onValueChange = { viewModel.updateTrialField("hwVer", it) },
+                        label = stringResource(R.string.trial_field_hw_ver),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                    )
+                    TextField(
+                        insideMargin = DpSize(16.dp, 24.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        value = t.swVer,
+                        onValueChange = { viewModel.updateTrialField("swVer", it) },
+                        label = stringResource(R.string.trial_field_sw_ver),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                    )
+                    TextField(
+                        insideMargin = DpSize(16.dp, 24.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        value = t.cy,
+                        onValueChange = { viewModel.updateTrialField("cy", it) },
+                        label = stringResource(R.string.trial_field_cy),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                    )
+                    TextField(
+                        insideMargin = DpSize(16.dp, 24.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        value = t.cu,
+                        onValueChange = { viewModel.updateTrialField("cu", it) },
+                        label = stringResource(R.string.trial_field_cu),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                    )
+                    TextField(
+                        insideMargin = DpSize(16.dp, 24.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        value = t.vgcCu,
+                        onValueChange = { viewModel.updateTrialField("vgcCu", it) },
+                        label = stringResource(R.string.trial_field_vgc_cu),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                    )
+                    TextField(
+                        insideMargin = DpSize(16.dp, 24.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        value = t.vgcSwVer,
+                        onValueChange = { viewModel.updateTrialField("vgcSwVer", it) },
+                        label = stringResource(R.string.trial_field_vgc_sw_ver),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                    )
+                    // emmcid 与 TEE 指纹仅全量模式需要；增量模式这两项由客户端忽略
+                    if (state.isFullPackage) {
+                        TextField(
+                            insideMargin = DpSize(16.dp, 24.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            value = t.emmcid,
+                            onValueChange = { viewModel.updateTrialField("emmcid", it) },
+                            label = stringResource(R.string.trial_field_emmcid),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                        )
+                        TextField(
+                            insideMargin = DpSize(16.dp, 24.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                            value = t.hwFingerprint,
+                            onValueChange = { viewModel.updateTrialField("hwFingerprint", it) },
+                            label = stringResource(R.string.trial_field_fingerprint)
+                        )
+                    }
+                }
             }
         }
     }
@@ -1014,7 +1050,11 @@ private fun TrialParamsCard(state: VivoOtaUiState, viewModel: VivoOtaViewModel) 
 @Composable
 private fun QueryButton(state: VivoOtaUiState, viewModel: VivoOtaViewModel) {
     val codename = if (state.manualMode) state.manualCodename else state.selectedCodename
-    val canQuery = state.cryptoReady && codename.isNotEmpty() && state.softwareVersion.isNotEmpty()
+    // 尝鲜/公测/内测通道：尝鲜身份参数的 model + swVer 已填时，可不依赖上方机型/版本直接查询
+    val trialReady = state.queryChannel != "NORMAL" &&
+        state.trialIdentity.model.isNotBlank() && state.trialIdentity.swVer.isNotBlank()
+    val canQuery = state.cryptoReady &&
+        ((codename.isNotEmpty() && state.softwareVersion.isNotEmpty()) || trialReady)
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
             modifier = Modifier.fillMaxWidth(),

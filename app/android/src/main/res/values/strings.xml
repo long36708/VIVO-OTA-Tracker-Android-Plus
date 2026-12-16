@@ -53,7 +53,13 @@
 
     <!-- Early Access / trial identity params -->
     <string name="trial_params_title">Early Access identity params (manual)</string>
-    <string name="trial_params_hint">The 7 fields below are required by the server and must be correct; leave blank to derive from device info. For a FULL package, paste a captured TEE hwFingerprint JSON - its app_info is auto-extracted into emmcid/IMEI (to stay consistent with the fingerprint), or fill them manually as a fallback.</string>
+    <string name="trial_params_hint">Tap the button below to fill from clipboard (vivo-hooker "Copy plaintext params" or the root collection script output); the 7 identity fields are required by the server and must be correct. A FULL package needs a TEE fingerprint - if the pasted params contain one it is filled automatically, and emmcid/IMEI follow the fingerprint app_info.</string>
+    <string name="trial_fill_from_clipboard">Fill from clipboard</string>
+    <string name="trial_fill_clipboard_ok">Trial params filled from clipboard</string>
+    <string name="trial_fill_clipboard_failed">Clipboard is not valid plaintext params (needs swVer &amp; isFull)</string>
+    <string name="trial_filled_summary">Filled: %1$s</string>
+    <string name="trial_summary_fingerprint">fingerprint included</string>
+    <string name="trial_advanced_toggle">Advanced (manual edit)</string>
     <string name="trial_field_model">model (e.g. PD2419)</string>
     <string name="trial_field_hw_ver">hwVer (e.g. PD2419MA)</string>
     <string name="trial_field_sw_ver">swVer (full, e.g. 17.2.14.4.W10.V000L1)</string>

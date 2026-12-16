@@ -12,12 +12,20 @@ GitHub Actions 自动构建并发布 Release，本文件记录各版本的功能
   7 个服务端必填字段（model/hwVer/swVer/cy/cu/vgcCu/vgcSwVer）可手输真实值
   覆盖按机型拼装的默认口径（留空回退）；全量包粘贴抓取的 TEE `hwFingerprint`
   JSON 后自动提取 app_info 的 emmcid/IMEI/机型（保证与指纹一致，手输兜底）。
+- **尝鲜参数一键填入**：尝鲜卡片新增「从剪贴板填入」按钮——直接读取剪贴板里的
+  vivo-hooker「复制明文参数」或 root 采集脚本输出，解析后一次填入 7 身份字段
+  + emmcid/imei + TEE 指纹；高级字段默认折叠为「高级微调」，填入成功后自动展开。
+  填入完整后查询不再依赖上方机型/版本表单（`model`+`swVer` 已填即可直接查询）。
+- **root 采集脚本**：`scripts/vivo_trial_params.sh` 在 root 手机上采集 7 身份字段
+  + emmcid/imei（`/sys/ufs/ufsid`、`service call iphonesubinfo` 等），输出与
+  hooker 同格式的 `k=v` 明文参数，可一键粘贴/经 PC `adb ... | clip` 进剪贴板。
+  注：TEE 指纹无法由脚本生成，全量包仍需 hooker 明文参数或已有指纹 JSON。
 
 ### 修复
 - **尝鲜参数口径**（控制变量实测）：`vgcSwVer` 误用 `1.1.1`（实测需 `17.2.1`）、
   `trigger` 误用 `verfy`（需 `first`）；全量模式补齐全套 12 TASTE 字段
-  （缺一返回空响应）；尝鲜通道参数改逐值 URL 编码——指纹 JSON 含 `+`/`=`
-  等字符，不编码会截断参数串导致服务端解析失败。全量失败回退增量的兜底
+  （缺一返回空响应）；尝鲜通道参数改逐值 URL 编码——指纹 JSON 含 `+`/`=` 等字符，
+  不编码会截断参数串导致服务端解析失败。全量失败回退增量的兜底
   保留，日志区分「服务器只给增量」与「全量参数不足」。已用 PC 等价参数
   实测拿到 17.2.15.3 增量（1.88 GB）与全量（12.29 GB）patch。
 
