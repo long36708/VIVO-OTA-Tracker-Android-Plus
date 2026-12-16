@@ -79,6 +79,53 @@ class VivoOtaClient(private val context: Context) {
             }
             return pairs
         }
+        /**
+         * 从明文参数文本（vivo-hooker「复制检查更新明文参数」或 root 采集脚本输出，
+         * 每行 k=v / 单行 k=v&）解析出尝鲜身份参数。格式无效返回 null。
+         * 指纹 app_info 中的 emmcid/imei/model/hwVer 优先（全量要求与指纹一致）。
+         */
+        fun parseTrialIdentity(text: String): TrialIdentity? {
+            val pairs = try {
+                parsePastedParams(text)
+            } catch (_: Exception) {
+                return null
+            }
+            val fp = pairs["hwFingerprint"] ?: ""
+            val fpInfo = parseFingerprintAppInfo(fp)
+            fun pick(key: String): String = fpInfo[key] ?: pairs[key] ?: ""
+            return TrialIdentity(
+                model = pick("model"),
+                hwVer = pick("hwVer"),
+                swVer = pairs["swVer"] ?: "",
+                cy = pairs["cy"]?.takeIf { it.isNotBlank() } ?: "CN-ZH",
+                cu = pairs["cu"]?.takeIf { it.isNotBlank() } ?: "N",
+                vgcCu = pairs["vgcCu"]?.takeIf { it.isNotBlank() } ?: "V000",
+                vgcSwVer = pairs["vgcSwVer"]?.takeIf { it.isNotBlank() } ?: "17.2.1",
+                imei = pick("imei"),
+                emmcid = pick("emmcid"),
+                hwFingerprint = fp
+            )
+        }
+
+        /**
+         * 从粘贴的 TEE hwFingerprint JSON 里提取 app_info（imei/emmcid/model/hwVer）。
+         * 全量包需要这三项与指纹严格一致，自动提取避免用户分框手输时填错/不一致导致空响应；
+         * PC 版 get_trial_153_min.py --full 也是直接从该 JSON 读取 app_info。
+         */
+        private fun parseFingerprintAppInfo(json: String): Map<String, String> {
+            if (json.isBlank()) return emptyMap()
+            return try {
+                val app = JSONObject(json).optJSONObject("app_info") ?: return emptyMap()
+                val out = mutableMapOf<String, String>()
+                for (key in listOf("imei", "emmcid", "model", "hwVer")) {
+                    app.optString(key, "").takeIf { it.isNotBlank() }?.let { out[key] = it }
+                }
+                out
+            } catch (e: Exception) {
+                Log.w(TAG, "parse hwFingerprint app_info failed: ${e.message}")
+                emptyMap()
+            }
+        }
     }
 
     /** 可选择的升级服务器域名（参照升级检查接口协议分析.md）。 */
@@ -458,26 +505,6 @@ class VivoOtaClient(private val context: Context) {
 
     private fun joinParams(params: Map<String, Any>): String {
         return params.entries.joinToString("&") { "${it.key}=${it.value}" }
-    }
-
-    /**
-     * 从粘贴的 TEE hwFingerprint JSON 里提取 app_info（imei/emmcid/model/hwVer）。
-     * 全量包需要这三项与指纹严格一致，自动提取避免用户分框手输时填错/不一致导致空响应；
-     * PC 版 get_trial_153_min.py --full 也是直接从该 JSON 读取 app_info。
-     */
-    private fun parseFingerprintAppInfo(json: String): Map<String, String> {
-        if (json.isBlank()) return emptyMap()
-        return try {
-            val app = JSONObject(json).optJSONObject("app_info") ?: return emptyMap()
-            val out = mutableMapOf<String, String>()
-            for (key in listOf("imei", "emmcid", "model", "hwVer")) {
-                app.optString(key, "").takeIf { it.isNotBlank() }?.let { out[key] = it }
-            }
-            out
-        } catch (e: Exception) {
-            Log.w(TAG, "parse hwFingerprint app_info failed: ${e.message}")
-            emptyMap()
-        }
     }
 
     /** 生成 15 位 IMEI：优先使用系统属性 IMEI，长度不足 15 位则随机生成。 */

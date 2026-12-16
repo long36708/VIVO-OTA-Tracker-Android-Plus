@@ -506,6 +506,41 @@ class VivoOtaViewModel : ViewModel() {
         clearStaleQueryResult()
     }
 
+    /** 展开/收起尝鲜参数高级微调区。 */
+    fun toggleTrialAdvanced() {
+        _uiState.update { it.copy(trialAdvancedExpanded = !it.trialAdvancedExpanded) }
+    }
+
+    /**
+     * 从剪贴板读取明文参数（vivo-hooker「复制明文参数」或 root 采集脚本输出）并一键填入
+     * 尝鲜身份参数（7 必填字段 + emmcid/imei + 指纹），成功后展开高级微调区供检查。
+     */
+    fun fillTrialFromClipboard() {
+        val ctx = ctxApplication()
+        val clipText = try {
+            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+            cm?.primaryClip?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
+        } catch (e: Exception) {
+            Log.w("VivoOtaViewModel", "read clipboard failed", e)
+            ""
+        }
+        val identity = VivoOtaClient.parseTrialIdentity(clipText)
+        if (identity == null) {
+            _uiState.update { it.copy(toastMessage = ctx.getString(R.string.trial_fill_clipboard_failed)) }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                trialIdentity = identity,
+                imei = identity.imei.ifBlank { it.imei },
+                trialAdvancedExpanded = true,
+                toastMessage = ctx.getString(R.string.trial_fill_clipboard_ok)
+            )
+        }
+        clearStaleQueryResult()
+    }
+
     fun updateQueryDomain(domain: String) {
         if (domain !in listOf("CN", "GLOBAL")) return
         _uiState.update { it.copy(queryDomain = domain) }
@@ -650,6 +685,31 @@ class VivoOtaViewModel : ViewModel() {
         }
     }
 
+    /** 尝鲜/公测/内测通道且尝鲜身份参数的 model + swVer 已填：可脱离上方机型/版本直接查询。 */
+    private fun trialIdentityReady(state: VivoOtaUiState): Boolean =
+        state.queryChannel != "NORMAL" &&
+            state.trialIdentity.model.isNotBlank() &&
+            state.trialIdentity.swVer.isNotBlank()
+
+    /** 查询用的机型三元组：优先上方表单；尝鲜参数完整时用其 model 兜底。 */
+    private fun resolveQuerySelection(state: VivoOtaUiState): DeviceSelection? {
+        resolveDeviceSelection(state)?.let { return it }
+        if (!trialIdentityReady(state)) return null
+        val model = state.trialIdentity.model.trim()
+        return DeviceSelection(
+            codename = model,
+            modelSwVer = state.manualModelSwVer.trim(),
+            modelName = model
+        )
+    }
+
+    /** 查询用的版本号：优先上方表单；为空且尝鲜参数完整时用其 swVer 兜底。 */
+    private fun resolveQuerySwVersion(state: VivoOtaUiState): String {
+        val fromForm = state.softwareVersion.trim()
+        if (fromForm.isNotEmpty()) return fromForm
+        return if (trialIdentityReady(state)) state.trialIdentity.swVer.trim() else ""
+    }
+
     /**
      * 把响应里的长版本（如 `16.1.12.40.W10.V000L1`）还原成可再次查询的基础版本（`16.1.12.40.W10`）。
      * client 内部对含 `.W` 的入参会再拼一次 `.V000L1`，故喂回前必须去掉，否则版本串越拼越长。
@@ -665,8 +725,9 @@ class VivoOtaViewModel : ViewModel() {
         val state = _uiState.value
         if (!state.cryptoReady) return
 
-        val sel = resolveDeviceSelection(state) ?: return
-        if (state.softwareVersion.isEmpty()) return
+        val sel = resolveQuerySelection(state) ?: return
+        val swVersion = resolveQuerySwVersion(state)
+        if (swVersion.isEmpty()) return
 
         _uiState.update { it.copy(isLoading = true, error = null, result = null) }
 
@@ -675,7 +736,7 @@ class VivoOtaViewModel : ViewModel() {
                 val result = client.query(
                     codename = sel.codename,
                     modelSwVer = sel.modelSwVer,
-                    swVersion = state.softwareVersion,
+                    swVersion = swVersion,
                     androidVersion = state.androidVersion,
                     isPhone = state.deviceType == "phone",
                     isFull = state.isFullPackage,
@@ -696,9 +757,9 @@ class VivoOtaViewModel : ViewModel() {
                     addToHistory(
                         model = sel.modelName,
                         codename = sel.codename,
-                        swVersion = state.softwareVersion,
+                        swVersion = swVersion,
                         result = result,
-                        querySoftwareVersion = state.softwareVersion,
+                        querySoftwareVersion = swVersion,
                         manualMode = state.manualMode,
                         manualCodename = state.manualCodename,
                         manualModelSwVer = state.manualModelSwVer,
@@ -741,8 +802,9 @@ class VivoOtaViewModel : ViewModel() {
         if (!state.cryptoReady) return
         if (state.isLoading || state.isChainLoading) return
 
-        val sel = resolveDeviceSelection(state) ?: return
-        if (state.softwareVersion.isEmpty()) return
+        val sel = resolveQuerySelection(state) ?: return
+        val startSw = resolveQuerySwVersion(state)
+        if (startSw.isEmpty()) return
 
         _uiState.update {
             it.copy(isChainLoading = true, error = null, result = null, chainSteps = emptyList())
@@ -751,7 +813,7 @@ class VivoOtaViewModel : ViewModel() {
         chainJob = viewModelScope.launch(Dispatchers.IO) {
             val steps = mutableListOf<OtaChainStep>()
             val seen = linkedSetOf<String>()
-            var base = state.softwareVersion.trim()
+            var base = startSw
             seen.add(base)
             try {
                 while (isActive) {

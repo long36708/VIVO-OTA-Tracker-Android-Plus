@@ -111,6 +111,7 @@ data class VivoOtaUiState(
     val pastedParams: String = "",
     // ===== 尝鲜/公测/内测身份参数（queryBetaOrTaste.do 必填；全量另需 emmcid/指纹）=====
     val trialIdentity: TrialIdentity = TrialIdentity(),
+    val trialAdvancedExpanded: Boolean = false,
     val history: List<QueryHistoryEntry> = emptyList(),
     val historySelectionMode: Boolean = false,
     val selectedHistory: Set<Long> = emptySet(),

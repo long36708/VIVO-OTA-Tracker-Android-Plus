@@ -53,7 +53,13 @@
 
     <!-- 尝鲜身份参数 -->
     <string name="trial_params_title">尝鲜身份参数（手动填写）</string>
-    <string name="trial_params_hint">以下 7 项是服务端必填且必须正确；留空则按设备信息自动推导。全量包需粘贴抓取到的 TEE hwFingerprint JSON——其中的 app_info 会自动带出 emmcid/IMEI（保证与指纹一致），也可手动填写兜底。</string>
+    <string name="trial_params_hint">点下方按钮从剪贴板填入（vivo-hooker「复制明文参数」或 root 采集脚本输出）；7 个身份字段服务端必填且必须正确。全量包需 TEE 指纹——剪贴板参数含指纹时会自动填入，emmcid/IMEI 以指纹 app_info 为准。</string>
+    <string name="trial_fill_from_clipboard">从剪贴板填入</string>
+    <string name="trial_fill_clipboard_ok">已从剪贴板填入尝鲜参数</string>
+    <string name="trial_fill_clipboard_failed">剪贴板不是有效的明文参数（需含 swVer 与 isFull）</string>
+    <string name="trial_filled_summary">已填入：%1$s</string>
+    <string name="trial_summary_fingerprint">含指纹</string>
+    <string name="trial_advanced_toggle">高级微调（手动编辑）</string>
     <string name="trial_field_model">model（如 PD2419）</string>
     <string name="trial_field_hw_ver">hwVer（如 PD2419MA）</string>
     <string name="trial_field_sw_ver">swVer（完整串，如 17.2.14.4.W10.V000L1）</string>
