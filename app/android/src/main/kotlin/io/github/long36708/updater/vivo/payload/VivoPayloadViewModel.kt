@@ -33,6 +33,9 @@ class VivoPayloadViewModel : ViewModel() {
 
     private var currentPayload: Payload? = null
 
+    /** 本次解析包内 META-INF/com/android/metadata 的 post-version，用于分区提取文件命名。 */
+    private var postVersion: String = ""
+
     private companion object {
         /** OTA 包内机型/版本元数据文件的固定路径（REMOTE_ZIP_STREAM_PARSING §2.8）。 */
         const val METADATA_ENTRY_NAME = "META-INF/com/android/metadata"
@@ -185,6 +188,7 @@ class VivoPayloadViewModel : ViewModel() {
         viewModelScope.launch {
             // VivoPayloadHttpUtil 是单游标单例，zip 浏览也用它；统一用 zipMutex 串行，避免并发踩踏。
             zipMutex.withLock {
+            postVersion = ""
             if (!target.startsWith("http://") && !target.startsWith("https://")) {
                 _uiState.value = _uiState.value.copy(
                     isParsing = false,
@@ -220,7 +224,11 @@ class VivoPayloadViewModel : ViewModel() {
                 ).copy(sourcePath = target)
 
                 currentPayload = payload
-                Log.i("VivoPayload", "parseFromUrl: initPayload done, manifest partitions=${payload.deltaArchiveManifest.partitionsList.size}, blockSize=${payload.deltaArchiveManifest.blockSize}")
+                // 读取 post-version 供分区提取文件命名（如 boot_PD2415_A_16.1.xxx.img）；
+                // central directory 已缓存，仅 metadata 条目几 KB，失败则降级为无后缀
+                postVersion = runCatching { parsePostVersion(readMetadataText()) }
+                    .getOrDefault("")
+                Log.i("VivoPayload", "parseFromUrl: initPayload done, manifest partitions=${payload.deltaArchiveManifest.partitionsList.size}, blockSize=${payload.deltaArchiveManifest.blockSize}, postVersion=$postVersion")
                 val partitionList = PayloadUtil.getPartitionInfoList(payload)
                 Log.i("VivoPayload", "parseFromUrl: getPartitionInfoList done, size=${partitionList.size}")
                 val manifest = payload.deltaArchiveManifest
@@ -345,6 +353,13 @@ class VivoPayloadViewModel : ViewModel() {
             )
             if (!tempDir.exists()) tempDir.mkdirs()
             val tempFile = File(tempDir, "${partitionInfo.partitionName}.img")
+            // 落盘文件名带上 post-version（如 boot_PD2415_A_16.1.13.1.W10.V000L1.img），
+            // 便于区分不同版本的同分区镜像；post-version 不可用则退化为原名
+            val displayName = buildString {
+                append(partitionInfo.partitionName)
+                if (postVersion.isNotBlank()) append('_').append(sanitizeFileName(postVersion))
+                append(".img")
+            }
 
             val partitionUpdate = payload.deltaArchiveManifest.partitionsList.find {
                 it.partitionName == partitionInfo.partitionName
@@ -363,7 +378,7 @@ class VivoPayloadViewModel : ViewModel() {
                 }
             }
 
-            val saved = saveImageToDownloads(context, "${partitionInfo.partitionName}.img", tempFile)
+            val saved = saveImageToDownloads(context, displayName, tempFile)
             tempFile.delete()
             markDownloading(partitionInfo.partitionName, false)
             return saved
@@ -791,6 +806,15 @@ class VivoPayloadViewModel : ViewModel() {
         val data = VivoZipBrowser.readEntryBytes(source, entry, 64 * 1024)
         return VivoZipBrowser.decodeText(data.bytes).first
     }
+
+    /** 从 metadata 文本抽取 post-version 值（如 PD2415_A_16.1.13.1.W10.V000L1）。 */
+    private fun parsePostVersion(text: String): String =
+        text.lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.startsWith("post-version=") }
+            ?.substringAfter('=')
+            ?.trim()
+            .orEmpty()
 
     fun dismissKernelProbe() {
         _uiState.update { it.copy(kernelProbe = null) }
