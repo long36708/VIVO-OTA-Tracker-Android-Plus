@@ -6,6 +6,9 @@ GitHub Actions 自动构建并发布 Release，本文件记录各版本的功能
 ## [未发布]
 
 ### 变更
+- **分区提取文件名带 post-version**：从 metadata 读取 `post-version` 拼入导出文件名
+  （如 `boot_PD2415_A_16.1.13.1.W10.V000L1.img`），便于区分不同版本的同分区镜像；
+  metadata 缺失时退化为原名。
 - **包内文件提取上限 10MB → 256MB**：下载改为流式落盘（分块 Range 读取 +
   流式 CRC32 校验 + 流式 MediaStore 搬运），不再整块读入内存；全文预览仍保留
   10MB 上限以防 Compose UI 卡死。分区提取本身无大小上限。
