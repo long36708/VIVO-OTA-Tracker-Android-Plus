@@ -227,9 +227,9 @@
     <string name="zip_method">Method</string>
     <string name="zip_method_stored">Stored</string>
     <string name="zip_method_deflate">Deflate</string>
-    <string name="zip_too_large">Over 10 MB</string>
+    <string name="zip_too_large">Over 256 MB</string>
     <string name="zip_unsupported">Unsupported</string>
-    <string name="zip_download_too_large">Exceeds the 10 MB limit — download blocked</string>
+    <string name="zip_download_too_large">Exceeds the 256 MB limit — download blocked</string>
     <string name="zip_download_incomplete">Incomplete data or size mismatch — download aborted</string>
     <string name="zip_download_success">%1$s saved to Downloads</string>
     <string name="zip_download_failed">Failed to save %1$s</string>

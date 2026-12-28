@@ -222,9 +222,9 @@
     <string name="zip_method">方式</string>
     <string name="zip_method_stored">未压缩</string>
     <string name="zip_method_deflate">Deflate</string>
-    <string name="zip_too_large">超过 10 MB</string>
+    <string name="zip_too_large">超过 256 MB</string>
     <string name="zip_unsupported">不支持</string>
-    <string name="zip_download_too_large">超过 10 MB 限制，已禁止下载</string>
+    <string name="zip_download_too_large">超过 256 MB 限制，已禁止下载</string>
     <string name="zip_download_incomplete">数据不完整或大小不符，已中止下载</string>
     <string name="zip_download_success">%1$s 已保存到下载目录</string>
     <string name="zip_download_failed">%1$s 保存失败</string>

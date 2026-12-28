@@ -47,8 +47,13 @@ recovery 包至少能展示「221 个 `.img`，是 recovery 全量包」，优�
 
 - 同时比对 `compressedSize`（网络流量）与 `uncompressedSize`（落盘占用）。
 - UI 展示两个尺寸（如 `2.1 MB → 8.7 MB`）。
-- **额外防线**：解压时实时统计产出字节数，超过 10 MB 立即中止并删除产物。
+- **额外防线**：解压时实时统计产出字节数，超过红线立即中止并删除产物。
   仅依赖 header 中的 `uncompressedSize` 不足以防 zip bomb（该字段可伪造）。
+
+> **实现修订（2026-12-28）**：下载红线由 10 MB 提高到 **256 MB**（`ZipEntryInfo.DOWNLOAD_LIMIT_BYTES`），
+> 下载改为 `streamEntryBytes` 流式落盘 + 流式 CRC32 + 流式 MediaStore 搬运，不再整块读入内存；
+> 全文预览仍保留 10 MB 上限（`PREVIEW_FULL_LIMIT_BYTES`）以免 Compose UI 卡死。
+> D3 的双阈值判断与实时产出防线不变，仅数值与落盘方式调整。
 
 ### D4：下载落点用 MediaStore.Downloads（Android 10+），低版本回退私有目录
 

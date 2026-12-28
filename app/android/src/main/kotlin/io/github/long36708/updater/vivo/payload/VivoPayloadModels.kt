@@ -97,8 +97,9 @@ data class ZipEntryInfo(
         get() = !isDirectory && (isStored || isDeflate)
 
     /**
-     * ADR-001 D3：压缩后（网络流量）与解压后（落盘占用）尺寸任一超过 10MB 即禁止下载。
+     * ADR-001 D3：压缩后（网络流量）与解压后（落盘占用）尺寸任一超过 256MB 即禁止下载。
      * 这只是前置判断，解压时另有实时产出校验防线（zip bomb 的 uncompressedSize 可伪造）。
+     * 下载走流式落盘，不会把 256MB 整块读入内存。
      */
     val canDownload: Boolean
         get() = isSupported &&
@@ -136,7 +137,10 @@ data class ZipEntryInfo(
         const val METHOD_STORED = 0
         const val METHOD_DEFLATE = 8
 
-        const val DOWNLOAD_LIMIT_BYTES = 10L * 1024 * 1024
+        /** 下载 / 嵌套 zip 展开上限（256MB，流式落盘）。 */
+        const val DOWNLOAD_LIMIT_BYTES = 256L * 1024 * 1024
+        /** 全文预览上限：文本要进 Compose UI，保持 10MB 防止卡死 / OOM。 */
+        const val PREVIEW_FULL_LIMIT_BYTES = 10L * 1024 * 1024
         const val PREVIEW_BYTES = 8 * 1024
         /** Binder 事务上限约 1MB，留足余量。超过则不提供「复制全部」（ADR-001 D8）。 */
         const val CLIPBOARD_LIMIT_BYTES = 128 * 1024
