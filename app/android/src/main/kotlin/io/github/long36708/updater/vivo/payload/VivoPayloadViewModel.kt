@@ -456,7 +456,8 @@ class VivoPayloadViewModel : ViewModel() {
      * 进入嵌套 zip。
      *
      * 内层 zip 必须完整读出才能定位其 central directory（DEFLATE 无法部分解压），
-     * 因此仍需 ≤10MB 才行——与下载红线一致。
+     * 因此仍需 ≤256MB 才行——与下载红线一致。注意内层 zip 会整段读入内存
+     * （MemoryByteSource），接近上限时可能受设备内存限制。
      */
     fun openNestedZip(context: Context, entry: ZipEntryInfo) {
         viewModelScope.launch {
@@ -657,7 +658,7 @@ class VivoPayloadViewModel : ViewModel() {
         context: Context
     ) {
         val maxOutput = if (loadFull) {
-            ZipEntryInfo.DOWNLOAD_LIMIT_BYTES
+            ZipEntryInfo.PREVIEW_FULL_LIMIT_BYTES
         } else {
             ZipEntryInfo.PREVIEW_BYTES.toLong()
         }
@@ -795,7 +796,7 @@ class VivoPayloadViewModel : ViewModel() {
         _uiState.update { it.copy(kernelProbe = null) }
     }
 
-    /** ADR-001 D3/D12：≤10MB 才可下载，落盘后校验 CRC32 佐证流式 Range 拼接未错位。 */
+    /** ADR-001 D3/D12：≤256MB 才可下载，流式落盘后校验 CRC32 佐证流式 Range 拼接未错位。 */
     fun downloadEntry(context: Context, entry: ZipEntryInfo) {
         viewModelScope.launch {
             zipMutex.withLock {
@@ -807,19 +808,32 @@ class VivoPayloadViewModel : ViewModel() {
                 val source = zipStack.lastOrNull()?.source ?: acquireRootSource()
                 _zipState.value = _zipState.value.copy(downloadingEntryName = entry.name)
                 val displayName = sanitizeFileName(entry.name.substringAfterLast('/'))
+                val tempFile = File(
+                    context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
+                    "VivoOtaTracker/.tmp_$displayName"
+                )
                 try {
-                    val data = VivoZipBrowser.readEntryBytes(
-                        source, entry, ZipEntryInfo.DOWNLOAD_LIMIT_BYTES
-                    )
-                    // 产出被 10MB 上限截断 ⇒ 实际大小与 header 声明不符，按 zip bomb 处理。
-                    // header 里的 uncompressedSize 是可伪造的，不能只信它。
-                    if (!data.complete) {
+                    tempFile.parentFile?.mkdirs()
+                    val crc = java.util.zip.CRC32()
+                    val produced = java.io.BufferedOutputStream(tempFile.outputStream()).use { out ->
+                        VivoZipBrowser.streamEntryBytes(
+                            source, entry, ZipEntryInfo.DOWNLOAD_LIMIT_BYTES
+                        ) { buf, len ->
+                            crc.update(buf, 0, len)
+                            out.write(buf, 0, len)
+                        }
+                    }
+                    // 产出与 header 声明不符（被上限截断或数据不足）⇒ 按 zip bomb / 损坏处理
+                    val complete = produced == entry.uncompressedSize
+                    if (!complete) {
+                        tempFile.delete()
                         _zipState.value = _zipState.value.copy(downloadingEntryName = null)
                         _zipMessage.emit(context.getString(R.string.zip_download_incomplete))
                         return@withLock
                     }
-                    val crcOk = VivoZipBrowser.crc32(data.bytes) == entry.crc32
-                    val saved = saveEntryToDownloads(context, displayName, data.bytes)
+                    val crcOk = crc.value == entry.crc32
+                    val saved = saveEntryToDownloads(context, displayName, tempFile)
+                    tempFile.delete()
                     _zipState.value = _zipState.value.copy(downloadingEntryName = null)
                     _zipMessage.emit(
                         if (!saved) {
@@ -831,6 +845,7 @@ class VivoPayloadViewModel : ViewModel() {
                         }
                     )
                 } catch (e: Exception) {
+                    tempFile.delete()
                     _zipState.value = _zipState.value.copy(downloadingEntryName = null)
                     _zipMessage.emit(context.getString(mapZipErrorRes(e.message)))
                 }
@@ -840,9 +855,9 @@ class VivoPayloadViewModel : ViewModel() {
 
     /**
      * ADR-001 D4：Android 10+ 走 MediaStore.Downloads（零权限且用户可见），
-     * 低版本回退 App 私有目录。文件均 ≤10MB，整块读入内存后一次性写出即可。
+     * 低版本回退 App 私有目录。流式搬运，避免大文件整块读入内存。
      */
-    private fun saveEntryToDownloads(context: Context, displayName: String, data: ByteArray): Boolean {
+    private fun saveEntryToDownloads(context: Context, displayName: String, src: File): Boolean {
         return runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
@@ -853,7 +868,9 @@ class VivoPayloadViewModel : ViewModel() {
                 val resolver = context.contentResolver
                 val uri: Uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                     ?: return false
-                resolver.openOutputStream(uri)?.use { it.write(data) }
+                resolver.openOutputStream(uri)?.use { out ->
+                    src.inputStream().use { input -> input.copyTo(out, 8 * 1024 * 1024) }
+                }
                 values.clear()
                 values.put(MediaStore.Downloads.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
@@ -864,7 +881,7 @@ class VivoPayloadViewModel : ViewModel() {
                     "VivoOtaTracker"
                 )
                 if (!dir.exists()) dir.mkdirs()
-                File(dir, displayName).writeBytes(data)
+                src.copyTo(File(dir, displayName), overwrite = true)
                 true
             }
         }.getOrDefault(false)

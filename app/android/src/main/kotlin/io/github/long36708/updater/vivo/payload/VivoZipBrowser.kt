@@ -359,6 +359,77 @@ object VivoZipBrowser {
         inflateRaw(actualInput, maxOutputBytes)
     }
 
+    /**
+     * 流式读取条目内容，逐块回调 [onChunk]（同步消费，不要保留 ByteArray 引用）。
+     * 用于大文件下载（≤256MB）：不把整块内容驻留内存，同时保留 zip bomb 产出上限防线。
+     * 返回实际产出字节数；调用方与 [ZipEntryInfo.uncompressedSize] 比对判定是否完整。
+     */
+    suspend fun streamEntryBytes(
+        source: ZipByteSource,
+        entry: ZipEntryInfo,
+        maxOutputBytes: Long,
+        onChunk: (ByteArray, Int) -> Unit
+    ): Long = withContext(Dispatchers.IO) {
+        if (!entry.isSupported) throw IOException("UNSUPPORTED_ENTRY_METHOD")
+        val dataOffset = readEntryDataOffset(source, entry)
+        var produced = 0L
+
+        if (entry.isStored) {
+            var pos = 0L
+            while (pos < entry.uncompressedSize) {
+                val room = maxOutputBytes - produced
+                if (room <= 0) break
+                val want = minOf(1024 * 1024L, entry.uncompressedSize - pos, room).toInt()
+                val chunk = ByteArray(want)
+                val got = source.readAt(dataOffset + pos, chunk)
+                if (got <= 0) break
+                onChunk(chunk, got)
+                produced += got
+                pos += got
+            }
+            return@withContext produced
+        }
+
+        // DEFLATE：分块喂 Inflater，逐块产出，不缓冲整段压缩/解压数据
+        val inflater = Inflater(true)
+        val out = ByteArray(64 * 1024)
+        var compPos = 0L
+        var needsInput = true
+        try {
+            while (!inflater.finished()) {
+                if (needsInput && compPos < entry.compressedSize) {
+                    val want = minOf(256 * 1024L, entry.compressedSize - compPos).toInt()
+                    val chunk = ByteArray(want)
+                    val got = source.readAt(dataOffset + compPos, chunk)
+                    if (got <= 0) break
+                    inflater.setInput(chunk, 0, got)
+                    compPos += got
+                    needsInput = false
+                }
+                val n = inflater.inflate(out)
+                if (n > 0) {
+                    val room = maxOutputBytes - produced
+                    if (room <= 0) break
+                    val toEmit = min(n.toLong(), room).toInt()
+                    onChunk(out, toEmit)
+                    produced += toEmit
+                } else if (inflater.needsInput()) {
+                    needsInput = true
+                    if (compPos >= entry.compressedSize) break
+                } else if (inflater.needsDictionary()) {
+                    throw IOException("BAD_DEFLATE_DATA")
+                } else {
+                    break
+                }
+            }
+        } catch (e: DataFormatException) {
+            throw IOException("BAD_DEFLATE_DATA")
+        } finally {
+            inflater.end()
+        }
+        return@withContext produced
+    }
+
     internal suspend fun readEntryDataOffset(
         source: ZipByteSource,
         entry: ZipEntryInfo
