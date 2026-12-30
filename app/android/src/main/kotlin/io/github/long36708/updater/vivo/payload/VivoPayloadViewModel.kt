@@ -438,6 +438,7 @@ class VivoPayloadViewModel : ViewModel() {
                 if (zipSourceKey != target) {
                     resetZipBrowser()
                     zipSourceKey = target
+                    postVersion = ""
                 }
                 if (_zipState.value.entries.isNotEmpty()) return@withLock
                 _zipState.value = _zipState.value.copy(isLoading = true, error = null)
@@ -447,6 +448,12 @@ class VivoPayloadViewModel : ViewModel() {
                     zipStack.clear()
                     zipStack.addLast(ZipLevel(rootName, acquireRootSource()))
                     val entries = VivoZipBrowser.listZipEntries(zipStack.last().source)
+                    // 非 A/B（recovery）包没有 payload.bin，parsePayload 失败导致 postVersion 为空；
+                    // 展开包内文件时从 metadata 补读一次，供分区镜像下载命名使用
+                    if (postVersion.isBlank()) {
+                        postVersion = runCatching { parsePostVersion(readMetadataText()) }
+                            .getOrDefault("")
+                    }
                     _zipState.value = _zipState.value.copy(
                         entries = entries,
                         rootItems = computeRootItems(entries),
@@ -831,7 +838,15 @@ class VivoPayloadViewModel : ViewModel() {
                 // 未打开过「包内文件」时 zipStack 为空，回退根数据源（分区列表页一键预览后的下载）
                 val source = zipStack.lastOrNull()?.source ?: acquireRootSource()
                 _zipState.value = _zipState.value.copy(downloadingEntryName = entry.name)
-                val displayName = sanitizeFileName(entry.name.substringAfterLast('/'))
+                val displayName = run {
+                    val raw = sanitizeFileName(entry.name.substringAfterLast('/'))
+                    // 非 A/B 机型通过「包内文件」提取分区镜像（boot.img 等）时同样带上 post-version
+                    if (postVersion.isNotBlank() && raw.endsWith(".img", ignoreCase = true)) {
+                        raw.dropLast(4) + "_" + sanitizeFileName(postVersion) + ".img"
+                    } else {
+                        raw
+                    }
+                }
                 val tempFile = File(
                     context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
                     "VivoOtaTracker/.tmp_$displayName"
