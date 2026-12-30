@@ -3,7 +3,7 @@
 本项目遵循语义化版本（见 `docs/VERSIONING.md`），推送 `v*` 标签时由
 GitHub Actions 自动构建并发布 Release，本文件记录各版本的功能变化。
 
-## [未发布]
+## [1.12.0] - 2026-12-30
 
 ### 变更
 - **分区提取文件名带 post-version**：从 metadata 读取 `post-version` 拼入导出文件名
